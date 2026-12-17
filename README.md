@@ -1,6 +1,6 @@
-# Business ERP Showcase — Multi-Vertical Operations & Rental PWA
+# Bidwai Centering Plates — Rental & Yard Operations PWA
 
-A mobile-first Progressive Web App (PWA) designed to unify inventory tracking, time-based equipment rental billing, and contractor financial ledgers across three distinct operational verticals—**Construction Equipment Rentals**, **Wholesale & Retail Trading**, and **Scrap & Material Recovery**.
+A mobile-first Progressive Web App (PWA) built to manage centering and shuttering plate yard inventory, contractor site dispatches, partial batch returns, pro-rata daily rental billing, and contractor payment ledgers[cite: 44, 45].
 
 > **Repository Notice:** Production source code, deployment configurations, and live databases are maintained in a separate private repository to protect business operations and proprietary data. This repository serves as an architectural case study, feature breakdown, and UI showcase.
 
@@ -8,11 +8,11 @@ A mobile-first Progressive Web App (PWA) designed to unify inventory tracking, t
 
 ## Core Operational Problems Solved
 
-* **Pro-Rata Equipment Rental Ledger:** Replaces manual paper registers with automated daily and monthly pro-rata rent calculation across multiple equipment tiers, handling partial batch returns, damaged item deductions, and live accrued site rent.
-* **Multi-Vertical Data Isolation:** Partitions retail unit/weight-based sales from time-based equipment dispatches within a single relational database using workspace-level tenant isolation.
-* **Visual Proof & Audit Trail:** Captures dispatch vehicle photos, receiver signatures, and bill receipts directly from mobile browsers with automatic cloud media cleanup on record deletion, alongside operator attribution tags on every transaction.
-* **One-Tap Statement & Receipt Generation:** Generates itemized rental balances, active equipment counts, and payment confirmations formatted for instant mobile messaging.
-* **Bilingual Mobile-First UX:** Built with a custom English and Marathi (`मराठी`) localization engine and offline caching so field staff can log dispatches and check yard stock seamlessly on mobile devices.
+* **Pro-Rata Centering Plate Rental Ledger:** Replaces manual paper registers with automated daily and monthly pro-rata rent calculation across **New Plates** (₹40/month) and **Old Plates** (₹30/month), handling partial batch returns, damaged plate deductions, and live accrued site rent.
+* **Immutable Dispatch & Return History:** Records every outward challan and inward partial return as a timestamped append-only entry, eliminating contractor disputes over issued versus returned plate counts.
+* **Visual Proof & Operator Audit Trail:** Captures loaded vehicle (tempo) photos, receiver signatures, and physical bill receipts directly from mobile browsers with automatic cloud media cleanup on record deletion, alongside operator attribution tags (`~GB`, `~VB`, `~AB`) on every entry.
+* **One-Tap WhatsApp Statements & Receipts:** Generates itemized active plate counts, date-wise dispatch logs, and net unpaid balances formatted in English or Marathi for instant WhatsApp sharing.
+* **Bilingual Mobile-First UX:** Built with a custom English and Marathi (`मराठी`) localization engine and offline service worker caching so operators can log dispatches and check yard stock reliably on-site[cite: 44, 45].
 
 ---
 
@@ -20,45 +20,53 @@ A mobile-first Progressive Web App (PWA) designed to unify inventory tracking, t
 
 | Layer | Technologies | Key Responsibilities |
 | :--- | :--- | :--- |
-| **Frontend (PWA)** | React 19, Vite, React Router, Axios, Custom i18n Context | Mobile-first responsive UI, bilingual toggle (`EN` / `मराठी`), offline status detection, full-screen media lightbox |
-| **Backend API** | Django 6, Django REST Framework, SimpleJWT | RESTful endpoints, atomic stock transactions, custom username/phone authentication backend |
+| **Frontend (PWA)** | React 19, Vite, React Router, Axios, Custom i18n Context | Mobile-first responsive UI, bilingual toggle (`EN` / `मराठी`), offline status detection, full-screen proof lightbox |
+| **Backend API** | Django 6, Django REST Framework, SimpleJWT | RESTful endpoints, atomic yard stock transactions, custom username/phone authentication backend |
 | **Database & Media** | PostgreSQL, Cloudinary, WhiteNoise | Relational ledger storage, automated image optimization and lifecycle cleanup via Django signals |
-| **Deployment** | Vercel & Render | Separated frontend PWA hosting and containerized backend API with environment-driven configuration |
+| **Deployment** | Vercel & Render | Separated frontend PWA hosting and containerized backend API with environment-driven configuration[cite: 44, 45] |
+
+---
+
+## Architecture & Schema Documentation
+
+* [System Architecture](docs/architecture.md) — Frontend PWA, Django REST API, JWT auth, and Cloudinary media lifecycle
+* [Database Schema](docs/database-schema.md) — Relational models, atomic yard stock locks, and pro-rata billing rules
 
 ---
 
 ## Key Engineering Highlights
 
-### 1. Atomic Inventory & Batch Return Engine
-Equipment dispatches and partial returns execute inside database transactions (`@transaction.atomic`):
-* **Outward Dispatch:** Validates available yard stock, supports mixed equipment tiers in a single transaction, and deducts inventory atomically.
-* **Partial Batch Returns:** Contractors frequently return equipment in multiple phases. Rent is calculated per returned batch based on exact elapsed days while live rent continues accruing on remaining items on-site.
-* **Damage & Lifecycle Signals:** Damaged items are logged separately from restockable yard inventory, and `pre_delete` / `post_delete` signals ensure unreturned stock is reconciled and orphaned cloud media files are purged automatically.
+### 1. Atomic Yard Inventory & Partial Batch Return Engine
+Outward dispatches and inward partial returns execute inside database transactions (`@transaction.atomic`):
+* **Outward Dispatch:** Validates available yard stock (`remaining_bags`), supports issuing New Plates, Old Plates, or mixed batches in a single workflow, and deducts yard inventory atomically.
+* **Two-Step Partial Batch Returns:** Filters active contractors first and lists only that contractor's open batches sorted oldest-first, locking in exact rent per returned batch based on elapsed days while live rent continues accruing on plates remaining on-site.
+* **Damage Isolation & Lifecycle Signals:** Damaged or bent plates (`damaged_count`) are excluded from restockable yard stock, and `pre_delete` / `post_delete` signals restore unreturned yard stock if a contractor is removed and purge orphaned cloud media files automatically[cite: 44, 45].
 
-### 2. Multi-Vertical Workspace Architecture
-* **Trading Module:** Tracks bulk and loose inventory (by bag/weight), supplier balances, walk-in and account sales, and automated profit margins.
-* **Equipment Rental Module:** Manages contractor accounts, active site holdings, pro-rata rent accrual, and settlement ledgers.
-* **Recovery / Scrap Module:** Modular workspace scaffolded into the shared routing and authentication layer.
+### 2. Contractor Finance & Settlement Ledger
+* **Paid vs. Unpaid Tracking:** Tracks cumulative accrued rent against recorded payments (`Cash`, `UPI`, `Bank Transfer`) to compute each contractor's live net unpaid balance (`Total Rent - Total Paid`).
+* **Physical Bill Archive:** Stores dated photos of handwritten or printed bills alongside digital dispatch proofs per contractor[cite: 45].
 
 ### 3. Security & Access Control
-* **Allowlist-Only Authentication:** Public self-registration is disabled; access is restricted to authorized operator accounts via JWT bearer tokens.
-* **Zero-Cost OTP Password Reset:** Time-bound, single-use 6-digit OTP verification workflow for credential recovery.
-* **Environment Isolation:** Zero credentials, connection strings, or PII stored in version control; all secrets are injected via runtime environment variables.
+* **Allowlist-Only Authentication:** Public self-registration is disabled; access is restricted to authorized operator accounts via 24-hour JWT bearer sessions[cite: 46].
+* **Zero-Cost OTP Password Recovery:** Time-bound, single-use 6-digit OTP verification workflow paired with a WhatsApp relay link for credential recovery.
+* **Environment Isolation:** Zero credentials, connection strings, or PII stored in version control; all secrets are injected via runtime environment variables[cite: 46, 48].
 
 ---
 
 ## Screenshots
 
-*UI screenshots using anonymized sample data will be added here soon:*
+### Login & Contractor Finances
+![Login & Contractor Finances](screenshots/01-login-and-finances.png)
 
-* `01-login-bilingual.png` — Frosted-glass bilingual login & OTP recovery screen
-* `02-yard-dashboard.png` — Live yard inventory KPIs, settled revenue summary, and quick dispatch/return actions
-* `03-contractor-ledger.png` — Expandable contractor ledger with pro-rata batch rent breakdown and photo proof thumbnails
-* `04-finances-wallet.png` — Contractor payment tracking, unpaid balance summary, and itemized statement preview
+### Yard Dashboard & Outward Plate Dispatch (EN / मराठी)
+![Yard Dashboard & Outward Plate Dispatch](screenshots/03-dashboard-and-dispatch.png)
 
+### Partial Batch Returns & Contractor Onboarding (EN / मराठी)
+![Partial Batch Returns & Contractor Onboarding](screenshots/02-returns-and-contractors.png)
 ---
 
 ## Local Development Overview
 
-1. **Backend:** Python 3.12+, Django 6, Django REST Framework — uses SQLite automatically when `DATABASE_URL` is unset and PostgreSQL in production.
-2. **Frontend:** Node.js 20+, React 19, Vite — connects to the REST API via `VITE_API_BASE_URL` and compiles as an installable PWA.
+1. **Backend:** Python 3.12+, Django 6, Django REST Framework — uses SQLite automatically when `DATABASE_URL` is unset and PostgreSQL in production[cite: 46, 47].
+2. **Frontend:** Node.js 20+, React 19, Vite — connects to the REST API via `VITE_API_BASE_URL` and compiles as an installable PWA[cite: 44, 45].
+
